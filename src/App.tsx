@@ -10,6 +10,7 @@ import { Icon, Recipe, StatList, TraitChips } from './ui'
 import { MultiPickQuiz, PickQuiz } from './quizzes/PickQuiz'
 import { RecipeQuiz } from './quizzes/RecipeQuiz'
 import { CostQuiz } from './quizzes/CostQuiz'
+import { ChampionBrowser, ComboFinder, TraitBrowser } from './browse/Browse'
 
 type QuizDef = { label: string; modes: Modes; render: (pool: Entity[], options: Entity[]) => ReactNode }
 
@@ -156,24 +157,39 @@ const SECTIONS: Record<string, Record<string, QuizDef>> = {
 const pill = (active: boolean) =>
   `rounded-full px-4 py-1.5 text-sm ${active ? 'bg-sky-600' : 'bg-slate-800 hover:bg-slate-700'}`
 
+// Reference pages (no quiz): read and filter the data.
+const BROWSE: Record<string, { label: string; render: () => ReactNode }> = {
+  champions: { label: 'Champions', render: () => <ChampionBrowser /> },
+  traits: { label: 'Traits', render: () => <TraitBrowser /> },
+  combos: { label: 'Combos', render: () => <ComboFinder /> },
+}
+const TABS: Record<string, Record<string, { label: string }>> = { ...SECTIONS, Browse: BROWSE }
+
 export default function App() {
   const [section, setSection] = useState('Items')
-  const quizzes = SECTIONS[section]
+  const quizzes = TABS[section]
   const [tab, setTab] = useState(Object.keys(quizzes)[0])
-  const def = quizzes[tab] ?? Object.values(quizzes)[0]
   const quizKey = `${section}.${tab}`
+  const page =
+    section === 'Browse' ? (
+      <div key={tab}>{(BROWSE[tab] ?? BROWSE.champions).render()}</div>
+    ) : (
+      <ModeSwitch key={quizKey} quizKey={quizKey} modes={SECTIONS[section][tab].modes}>
+        {SECTIONS[section][tab].render}
+      </ModeSwitch>
+    )
 
   return (
     <main className="mx-auto max-w-3xl space-y-6 px-4 py-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">TFT Set 19 Trainer</h1>
         <div className="flex gap-1 rounded-lg bg-slate-800 p-1">
-          {Object.keys(SECTIONS).map((s) => (
+          {Object.keys(TABS).map((s) => (
             <button
               key={s}
               onClick={() => {
                 setSection(s)
-                setTab(Object.keys(SECTIONS[s])[0])
+                setTab(Object.keys(TABS[s])[0])
               }}
               className={`rounded-md px-3 py-1 text-sm ${s === section ? 'bg-slate-600' : 'text-slate-400 hover:text-slate-100'}`}
             >
@@ -189,9 +205,7 @@ export default function App() {
           </button>
         ))}
       </nav>
-      <ModeSwitch key={quizKey} quizKey={quizKey} modes={def.modes}>
-        {def.render}
-      </ModeSwitch>
+      {page}
       <footer className="pt-8 text-right">
         <button
           onClick={() => confirm('Forget all saved progress (weak items)?') && resetProgress()}

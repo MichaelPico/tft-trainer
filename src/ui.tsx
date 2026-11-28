@@ -1,6 +1,6 @@
-import { Fragment } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import {
-  STAT_LABELS, championsWith, cleanText, icon, itemByApi, traitsOf,
+  STAT_LABELS, championsWith, cleanText, icon, isFlex, itemByApi, traitsOf,
   type Champion, type Entity, type Item, type Stats, type Trait,
 } from './data'
 
@@ -100,27 +100,59 @@ function ItemBody({ item }: { item: Item }) {
   )
 }
 
-function ChampionBody({ champ }: { champ: Champion }) {
+export const FlexBadge = () => (
+  <span title="3 shared traits: great for flexing between comps" className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-300">
+    Flex
+  </span>
+)
+
+/** Long text, optionally collapsed behind a "summary" toggle. */
+function Details({ summary, collapsed, children }: { summary: string; collapsed?: boolean; children: ReactNode }) {
+  if (!collapsed) return <>{children}</>
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer text-slate-400 hover:text-slate-200">{summary}</summary>
+      <div className="mt-1 space-y-1">{children}</div>
+    </details>
+  )
+}
+
+function ChampionBody({ champ, compact }: { champ: Champion; compact?: boolean }) {
   return (
     <>
-      <Header e={champ} sub={`${champ.cost}-cost · ${champ.role}`} />
+      <div className="flex items-start justify-between gap-2">
+        <Header e={champ} sub={`${champ.cost}-cost · ${champ.role}`} />
+        {isFlex(champ) && <FlexBadge />}
+      </div>
       <TraitChips traits={traitsOf(champ)} />
-      <div className="text-sm font-semibold">{champ.abilityName}</div>
-      <Text>{cleanText(champ.ability)}</Text>
+      <Details summary={`Ability: ${champ.abilityName}`} collapsed={compact}>
+        {!compact && <div className="text-sm font-semibold">{champ.abilityName}</div>}
+        <Text>{cleanText(champ.ability)}</Text>
+      </Details>
     </>
   )
 }
 
-function TraitBody({ trait }: { trait: Trait }) {
+export function TraitDescription({ trait }: { trait: Trait }) {
   return (
     <>
-      <Header e={trait} sub={trait.type} />
       <Text>{cleanText(trait.description)}</Text>
       <ul className="space-y-0.5 text-sm text-slate-300">
         {trait.effects.map((fx, i) => (
           <li key={i}>{cleanText(fx)}</li>
         ))}
       </ul>
+    </>
+  )
+}
+
+function TraitBody({ trait, compact }: { trait: Trait; compact?: boolean }) {
+  return (
+    <>
+      <Header e={trait} sub={`${trait.type} · ${trait.breakpoints.join(' / ')}`} />
+      <Details summary="Description" collapsed={compact}>
+        <TraitDescription trait={trait} />
+      </Details>
       <div className="flex flex-wrap gap-2 pt-1">
         {championsWith(trait).map((c) => (
           <Icon key={c.apiName} e={c} size="size-8" tooltip />
@@ -131,11 +163,17 @@ function TraitBody({ trait }: { trait: Trait }) {
 }
 
 /** Everything about an entity: the answer card shown after each question. */
-export function EntityCard({ e, label }: { e: Entity; label?: string }) {
+export function EntityCard({ e, label, compact }: { e: Entity; label?: string; compact?: boolean }) {
   return (
     <div className="space-y-2 rounded-lg bg-slate-900/80 p-3">
       {label && <div className="text-xs uppercase tracking-wide text-slate-400">{label}</div>}
-      {e.kind === 'items' ? <ItemBody item={e} /> : e.kind === 'champions' ? <ChampionBody champ={e} /> : <TraitBody trait={e} />}
+      {e.kind === 'items' ? (
+        <ItemBody item={e} />
+      ) : e.kind === 'champions' ? (
+        <ChampionBody champ={e} compact={compact} />
+      ) : (
+        <TraitBody trait={e} compact={compact} />
+      )}
     </div>
   )
 }
