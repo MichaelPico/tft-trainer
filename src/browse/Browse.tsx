@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { COSTS, champions, championsWith, isFlex, teamTraits, traitSubtitle, traits, type Champion, type Trait } from '../data'
 import { LEVEL_PRESETS, bestCombos, choose, comboDataHash, comboKey, effectiveLimits } from '../combos'
-import { EntityCard, FlexBadge, HoverCard, Icon, TraitDescription } from '../ui'
+import { ChampionBadges, EntityCard, HoverCard, Icon, TraitDescription } from '../ui'
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 const byCost = (a: Champion, b: Champion) => a.cost - b.cost || a.name.localeCompare(b.name)
@@ -53,7 +53,7 @@ function Unit({ c, onClick, active, owned }: { c: Champion; onClick?: () => void
     <>
       <Icon e={c} size="size-11" />
       <span className="text-[11px] leading-tight">{c.name}</span>
-      {isFlex(c) && <FlexBadge />}
+      <ChampionBadges c={c} plain compact />
     </>
   )
   const cls = `flex w-16 flex-col items-center gap-1 rounded-lg p-1 text-center ${active ? 'bg-sky-900' : owned ? 'bg-amber-900/60' : ''}`

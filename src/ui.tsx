@@ -249,11 +249,34 @@ function ItemBody({ item }: { item: Item }) {
   )
 }
 
-export const FlexBadge = () => (
-  <Tip label="3 shared traits: great for flexing">
-    <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-300">Flex</span>
-  </Tip>
+const badge = (colors: string, text: string) => (
+  <span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${colors}`}>{text}</span>
 )
+
+/** `plain`: no label of its own (e.g. inside a tile whose hover card already explains it). */
+export const FlexBadge = ({ plain }: { plain?: boolean }) => {
+  const b = badge('bg-amber-500/20 text-amber-300', 'Flex')
+  return plain ? b : <Tip label="3 shared traits: great for flexing">{b}</Tip>
+}
+
+/** Champion that must be unlocked before it shows up in shops. `compact`: lock only. */
+export const UnlockBadge = ({ plain, compact }: { plain?: boolean; compact?: boolean }) => {
+  const b = badge('bg-violet-500/20 text-violet-300', compact ? '🔒' : '🔒 Unlock')
+  return plain ? b : <Tip label="Must be unlocked first">{b}</Tip>
+}
+
+/** Flex / Unlock badges of a champion (nothing if it has neither). */
+export function ChampionBadges({ c, plain, compact }: { c: Champion; plain?: boolean; compact?: boolean }) {
+  const flex = isFlex(c)
+  const locked = c.unlocks.length > 0
+  if (!flex && !locked) return null
+  return (
+    <span className="flex flex-wrap justify-center gap-1">
+      {flex && <FlexBadge plain={plain} />}
+      {locked && <UnlockBadge plain={plain} compact={compact} />}
+    </span>
+  )
+}
 
 /** Long text, optionally collapsed behind a "summary" toggle. */
 function Details({ summary, collapsed, children }: { summary: string; collapsed?: boolean; children: ReactNode }) {
@@ -287,7 +310,7 @@ function ChampionBody({ champ, compact }: { champ: Champion; compact?: boolean }
     <>
       <div className="flex items-start justify-between gap-2">
         <Header e={champ} sub={`${champ.cost}-cost · ${champ.role}`} />
-        {isFlex(champ) && <FlexBadge />}
+        <ChampionBadges c={champ} />
       </div>
       <TraitChips traits={traitsOf(champ)} hover />
       {champ.unlocks.length > 0 && <UnlockList unlocks={champ.unlocks} />}
