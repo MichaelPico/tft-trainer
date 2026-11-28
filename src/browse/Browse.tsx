@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { COSTS, champions, championsWith, isFlex, synergyTier, teamTraits, traits, type Champion, type Trait } from '../data'
+import { COSTS, champions, championsWith, isFlex, teamTraits, traits, type Champion, type Trait } from '../data'
+import { bestCombos, choose } from '../combos'
 import { EntityCard, FlexBadge, HoverCard, Icon, TraitDescription } from '../ui'
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -201,18 +202,17 @@ function TraitHeader({ t }: { t: Trait }) {
   )
 }
 
-/** Generates every k-sized combination of `arr`. */
-function* combinations<T>(arr: T[], k: number, start = 0, acc: T[] = []): Generator<T[]> {
-  if (acc.length === k) return yield acc
-  for (let i = start; i <= arr.length - (k - acc.length); i++) yield* combinations(arr, k, i + 1, [...acc, arr[i]])
-}
-const choose = (n: number, k: number) => {
-  let r = 1
-  for (let i = 0; i < k; i++) r = (r * (n - i)) / (i + 1)
-  return Math.round(r)
-}
-const MAX_COMBOS = 300_000
+// ~20M groups/second in practice, so this cap keeps the page responsive (about 1s worst case).
+const MAX_COMBOS = 20_000_000
 const SHOWN = 50
+const SIZES = [2, 3, 4, 5, 6, 7, 8, 9]
+
+// Lookup tables for bestCombos: shared traits by index, and each champion's trait indices.
+const sharedTraits = traits.filter((t) => t.type !== 'unique')
+const traitIndex = new Map(sharedTraits.map((t, i) => [t.id, i]))
+const unitTraits = champions.map((c) => c.traits.filter((id) => traitIndex.has(id)).map((id) => traitIndex.get(id)!))
+const breakpoints = sharedTraits.map((t) => t.breakpoints)
+const champIndex = new Map(champions.map((c, i) => [c.apiName, i]))
 
 export function ComboFinder() {
   const [costs, setCosts] = useState<number[]>([1])
@@ -227,23 +227,11 @@ export function ComboFinder() {
 
   const results = useMemo(() => {
     if (k < 0 || total > MAX_COMBOS) return []
-    const all = []
-    for (const combo of combinations(rest, k)) {
-      const team = [...must, ...combo]
-      const tt = teamTraits(team)
-      // Score only synergies that need 2+ units; 1-unit traits are active anyway.
-      const syn = tt.map((x) => synergyTier(x.trait, x.count)).filter(Boolean)
-      all.push({
-        team,
-        traits: tt,
-        active: syn.length,
-        tiers: syn.reduce((s, x) => s + x, 0),
-        loose: tt.filter((x) => !x.tier).length,
-      })
-    }
-    // Most 2+ synergies first, then higher tiers, then fewer dangling traits.
-    all.sort((a, b) => b.active - a.active || b.tiers - a.tiers || a.loose - b.loose)
-    return all.slice(0, SHOWN)
+    const ids = (list: Champion[]) => list.map((c) => champIndex.get(c.apiName)!)
+    return bestCombos(unitTraits, breakpoints, ids(must), ids(rest), k, SHOWN).map((team) => {
+      const units = team.map((i) => champions[i]).sort(byCost)
+      return { team: units, traits: teamTraits(units) }
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [costs.join(), size, required.join()])
 
@@ -254,7 +242,7 @@ export function ComboFinder() {
       </p>
       <CostChips value={costs} onChange={(v) => (setCosts(v), setRequired(required.filter((r) => champions.some((c) => c.apiName === r && v.includes(c.cost)))))} />
       <Row label="Size">
-        {[2, 3, 4, 5].map((n) => (
+        {SIZES.map((n) => (
           <Chip key={n} active={size === n} onClick={() => setSize(n)}>
             {n}
           </Chip>
