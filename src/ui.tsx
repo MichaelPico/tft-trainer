@@ -31,8 +31,12 @@ export function Icon({ e, size = 'size-10', tooltip }: { e: Entity; size?: strin
   )
 }
 
+// Display order; stats not listed here go last.
+const STAT_ORDER = ['hp', 'ad', 'ap', 'ar', 'mr', 'as', 'crit', 'mana', 'manaRegen', 'ov', 'dr']
+const rank = (k: string) => (STAT_ORDER.indexOf(k) + 1 || 99)
+
 export function StatList({ stats, className = '' }: { stats: Stats | null; className?: string }) {
-  const entries = Object.entries(stats ?? {})
+  const entries = Object.entries(stats ?? {}).sort(([a], [b]) => rank(a) - rank(b))
   if (!entries.length) return null
   return (
     <ul className={`flex flex-wrap gap-x-4 gap-y-1 ${className}`}>
