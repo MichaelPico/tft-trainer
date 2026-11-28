@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { COSTS, champions, championsWith, isFlex, teamTraits, traits, type Champion, type Trait } from '../data'
+import { COSTS, champions, championsWith, isFlex, teamTraits, traitSubtitle, traits, type Champion, type Trait } from '../data'
 import { LEVEL_PRESETS, bestCombos, choose, comboDataHash, comboKey, effectiveLimits } from '../combos'
 import { EntityCard, FlexBadge, HoverCard, Icon, TraitDescription } from '../ui'
 
@@ -189,7 +189,7 @@ function TraitHeader({ t }: { t: Trait }) {
       <Icon e={t} size="size-10" />
       <div className="min-w-0 flex-1">
         <div className="font-semibold">
-          {t.name} <span className="text-xs font-normal text-slate-400">{t.type} · {t.breakpoints.join(' / ')}</span>
+          {t.name} <span className="text-xs font-normal text-slate-400">{traitSubtitle(t)}</span>
         </div>
         <details className="text-sm">
           <summary className="cursor-pointer text-slate-400 hover:text-slate-200">Description</summary>

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  STAT_LABELS, championsWith, cleanText, icon, isFlex, itemByApi, traitsOf,
+  STAT_LABELS, championsWith, cleanText, icon, isFlex, itemByApi, traitSubtitle, traitsOf,
   type Champion, type Entity, type Item, type Stats, type Trait,
 } from './data'
 
@@ -315,7 +315,7 @@ export function TraitDescription({ trait }: { trait: Trait }) {
 function TraitBody({ trait, compact }: { trait: Trait; compact?: boolean }) {
   return (
     <>
-      <Header e={trait} sub={`${trait.type} · ${trait.breakpoints.join(' / ')}`} />
+      <Header e={trait} sub={traitSubtitle(trait)} />
       <Details summary="Description" collapsed={compact}>
         <TraitDescription trait={trait} />
       </Details>

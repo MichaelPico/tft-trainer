@@ -23,6 +23,13 @@ FIELDS = {
 }
 
 
+def clean_trait(t: dict) -> None:
+    """Drop source-data placeholders: breakpoints <= 0 (e.g. Beach Pop's [0]) and effect
+    lines that are empty or say "Placeholder" (Beach Pop's "Placeholder so validation...")."""
+    t["breakpoints"] = [b for b in t["breakpoints"] if b > 0]
+    t["effects"] = [e for e in t["effects"] if e.strip() and "placeholder" not in e.lower()]
+
+
 def read(key: str) -> list[dict]:
     return json.loads((SRC / f"{key}.json").read_text(encoding="utf-8-sig"))[key]
 
@@ -42,6 +49,9 @@ def main() -> None:
         if key == "champions":
             for row, s in zip(rows, slim):
                 s["unlocks"] = unlocks.get(row["id"], [])
+        if key == "traits":
+            for s in slim:
+                clean_trait(s)
         dest = OUT / f"{key}.json"
         dest.write_text(
             json.dumps({key: slim}, ensure_ascii=False, separators=(",", ":")),

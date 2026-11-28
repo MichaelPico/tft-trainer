@@ -55,6 +55,9 @@ export const sharedTraitsOf = (c: Champion) => traitsOf(c).filter((t) => t.type 
 /** "Flex" champions have 3+ shared traits: great for splashing traits while transitioning. */
 export const isFlex = (c: Champion) => sharedTraitsOf(c).length >= 3
 
+/** "origin · 2 / 4 / 6", or just the type for traits without breakpoints (Beach Pop). */
+export const traitSubtitle = (t: Trait) => [t.type, t.breakpoints.join(' / ')].filter(Boolean).join(' · ')
+
 /** Traits a group of champions has, with their counts and points (highest reached breakpoint, 0 = inactive). */
 export function teamTraits(team: Champion[]) {
   const counts = new Map<Trait, number>()
