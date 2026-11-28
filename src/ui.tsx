@@ -15,40 +15,134 @@ export const COST_COLORS: Record<number, string> = {
 }
 
 const CARD_WIDTH = 320
+const HOLD_MS = 400
 
-/** Shows the entity's full card next to `children` on hover. Not for quiz answer grids (it would give answers away). */
+// Phones have no hover, so every tooltip also opens with press-and-hold. Mouse input keeps using hover.
+
+/**
+ * Press-and-hold on touch screens (mouse is ignored). Moving the finger cancels it, so scrolling
+ * and dragging still work. The click that follows a hold is swallowed, so holding an answer to
+ * read its name doesn't also pick it, and the long-press menu is suppressed.
+ */
+function useHold(onHold: () => void) {
+  const timer = useRef(0)
+  const start = useRef<{ x: number; y: number } | null>(null)
+  const held = useRef(false)
+  const cancel = () => {
+    clearTimeout(timer.current)
+    start.current = null
+  }
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType === 'mouse') return
+      cancel()
+      held.current = false
+      start.current = { x: e.clientX, y: e.clientY }
+      timer.current = window.setTimeout(() => {
+        held.current = true
+        onHold()
+      }, HOLD_MS)
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const s = start.current
+      if (s && Math.hypot(e.clientX - s.x, e.clientY - s.y) > 8) cancel()
+    },
+    onPointerUp: cancel,
+    onPointerCancel: cancel,
+    onClickCapture: (e: React.MouseEvent) => {
+      if (!held.current) return
+      held.current = false
+      e.stopPropagation()
+      e.preventDefault()
+    },
+    onContextMenu: (e: React.MouseEvent) => {
+      if (held.current || start.current) e.preventDefault()
+    },
+  }
+}
+
+/** While `open`, closes on the next tap or click anywhere, or on scroll. */
+function useDismiss(open: boolean, close: () => void) {
+  useEffect(() => {
+    if (!open) return
+    // Deferred, so the touch that opened it doesn't close it right away.
+    const t = window.setTimeout(() => {
+      document.addEventListener('pointerdown', close, true)
+      window.addEventListener('scroll', close, true)
+    })
+    return () => {
+      clearTimeout(t)
+      document.removeEventListener('pointerdown', close, true)
+      window.removeEventListener('scroll', close, true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+}
+
+const noCallout = 'select-none [-webkit-touch-callout:none]'
+
+/** Small text label above `children`: on hover with a mouse, on press-and-hold on touch screens. */
+export function Tip({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  useDismiss(open, () => setOpen(false))
+  useEffect(() => {
+    if (!open) return
+    const t = window.setTimeout(() => setOpen(false), 2500)
+    return () => clearTimeout(t)
+  }, [open])
+  return (
+    <span {...useHold(() => setOpen(true))} className={`group relative inline-flex ${noCallout}`}>
+      {children}
+      <span
+        className={`pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 -translate-x-1/2 whitespace-nowrap rounded bg-black px-2 py-0.5 text-xs text-white transition-opacity group-hover:opacity-100 ${open ? 'opacity-100' : 'opacity-0'}`}
+      >
+        {label}
+      </span>
+    </span>
+  )
+}
+
+/**
+ * Shows the entity's full card next to `children`: on hover with a mouse, on press-and-hold on
+ * touch screens (then it stays until the next tap). Not for quiz answer grids (it would give answers away).
+ */
 export function HoverCard({ e, children }: { e: Entity; children: ReactNode }) {
   const ref = useRef<HTMLSpanElement>(null)
   const timer = useRef(0)
-  const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null)
+  const [pos, setPos] = useState<{ left: number; top: number; above: boolean; width: number; maxHeight: number } | null>(null)
 
-  const show = () => {
-    timer.current = window.setTimeout(() => {
-      const r = ref.current?.getBoundingClientRect()
-      if (!r) return
-      const above = r.top > window.innerHeight / 2 // open towards the side with more room
-      const left = Math.min(Math.max(8, r.left + r.width / 2 - CARD_WIDTH / 2), window.innerWidth - CARD_WIDTH - 8)
-      setPos({ left, top: above ? r.top - 6 : r.bottom + 6, above })
-    }, 120)
+  const open = () => {
+    const r = ref.current?.getBoundingClientRect()
+    if (!r) return
+    const width = Math.min(CARD_WIDTH, window.innerWidth - 16) // fits narrow phone screens
+    const above = r.top > window.innerHeight / 2 // open towards the side with more room
+    const left = Math.min(Math.max(8, r.left + r.width / 2 - width / 2), window.innerWidth - width - 8)
+    const maxHeight = (above ? r.top : window.innerHeight - r.bottom) - 14
+    setPos({ left, top: above ? r.top - 6 : r.bottom + 6, above, width, maxHeight })
   }
-  const hide = () => {
+  const close = () => {
     clearTimeout(timer.current)
     setPos(null)
   }
-  useEffect(() => {
-    if (!pos) return
-    window.addEventListener('scroll', hide, true)
-    return () => window.removeEventListener('scroll', hide, true)
-  }, [pos])
+  useDismiss(!!pos, close)
 
   return (
-    <span ref={ref} onMouseEnter={show} onMouseLeave={hide} className="inline-flex">
+    <span
+      ref={ref}
+      {...useHold(open)}
+      onPointerEnter={(ev) => ev.pointerType === 'mouse' && (timer.current = window.setTimeout(open, 120))}
+      onPointerLeave={(ev) => ev.pointerType === 'mouse' && close()}
+      className={`inline-flex ${noCallout}`}
+    >
       {children}
       {pos &&
         createPortal(
           <div
-            style={{ left: pos.left, top: pos.top, width: CARD_WIDTH, transform: pos.above ? 'translateY(-100%)' : undefined }}
-            className="pointer-events-none fixed z-50 rounded-lg text-left shadow-2xl ring-1 ring-slate-700 [&>div]:bg-slate-900"
+            style={{
+              left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxHeight,
+              transform: pos.above ? 'translateY(-100%)' : undefined,
+            }}
+            className="pointer-events-none fixed z-50 overflow-hidden rounded-lg text-left shadow-2xl ring-1 ring-slate-700 [&>div]:bg-slate-900"
           >
             <EntityCard e={e} />
           </div>,
@@ -59,24 +153,24 @@ export function HoverCard({ e, children }: { e: Entity; children: ReactNode }) {
 }
 
 /**
- * Entity icon. `tooltip`: true = name on hover; 'card' = full info card on hover.
+ * Entity icon. `tooltip`: true = name label; 'card' = full info card (both on hover, or
+ * press-and-hold on touch screens).
  */
 export function Icon({ e, size = 'size-10', tooltip }: { e: Entity; size?: string; tooltip?: boolean | 'card' }) {
   const look =
     e.kind === 'champions' ? `ring-2 ${COST_COLORS[e.cost] ?? ''}` : e.kind === 'traits' ? 'bg-slate-800 p-1' : ''
   const img = (
-    <img src={icon(e)} alt={e.name} title={tooltip ? undefined : e.name} className={`${size} shrink-0 rounded ${look}`} />
+    <img
+      src={icon(e)}
+      alt={e.name}
+      title={tooltip ? undefined : e.name}
+      draggable={false}
+      className={`${size} shrink-0 rounded ${look}`}
+    />
   )
   if (tooltip === 'card') return <HoverCard e={e}>{img}</HoverCard>
   if (!tooltip) return img
-  return (
-    <span className="group relative inline-flex">
-      {img}
-      <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 -translate-x-1/2 whitespace-nowrap rounded bg-black px-2 py-0.5 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100">
-        {e.name}
-      </span>
-    </span>
-  )
+  return <Tip label={e.name}>{img}</Tip>
 }
 
 // Display order; stats not listed here go last.
@@ -89,9 +183,13 @@ export function StatList({ stats, className = '' }: { stats: Stats | null; class
   return (
     <ul className={`flex flex-wrap gap-x-4 gap-y-1 ${className}`}>
       {entries.map(([k, v]) => (
-        <li key={k} title={STAT_LABELS[k] ?? k} className="flex items-center gap-1.5">
-          <img src={`${import.meta.env.BASE_URL}stats/${k}.png`} alt={STAT_LABELS[k] ?? k} className="size-[1.25em]" />
-          <span className="font-semibold">+{v}</span>
+        <li key={k}>
+          <Tip label={STAT_LABELS[k] ?? k}>
+            <span className="flex items-center gap-1.5">
+              <img src={`${import.meta.env.BASE_URL}stats/${k}.png`} alt={STAT_LABELS[k] ?? k} draggable={false} className="size-[1.25em]" />
+              <span className="font-semibold">+{v}</span>
+            </span>
+          </Tip>
         </li>
       ))}
     </ul>
@@ -152,9 +250,9 @@ function ItemBody({ item }: { item: Item }) {
 }
 
 export const FlexBadge = () => (
-  <span title="3 shared traits: great for flexing between comps" className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-300">
-    Flex
-  </span>
+  <Tip label="3 shared traits: great for flexing">
+    <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-300">Flex</span>
+  </Tip>
 )
 
 /** Long text, optionally collapsed behind a "summary" toggle. */

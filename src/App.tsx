@@ -231,6 +231,7 @@ export default function App() {
           </button>
         ))}
       </nav>
+      <p className="hidden text-xs text-slate-500 pointer-coarse:block">Tip: press and hold an icon to see its name or details.</p>
       {page}
       <footer className="pt-8 text-right">
         <button
