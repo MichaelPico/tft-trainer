@@ -202,16 +202,17 @@ function TraitHeader({ t }: { t: Trait }) {
   )
 }
 
-// ~20M groups/second in practice, so this cap keeps the page responsive (about 1s worst case).
-const MAX_COMBOS = 20_000_000
+// The search skips groups that can't make the top list, so even full boards usually finish
+// quickly; past this limit it stops and shows the best groups found so far.
+const TIME_LIMIT_MS = 2000
 const SHOWN = 50
-const SIZES = [2, 3, 4, 5, 6, 7, 8, 9]
+const SIZES = [2, 3, 4, 5, 6, 7, 8, 9, 10]
 
-// Lookup tables for bestCombos: shared traits by index, and each champion's trait indices.
-const sharedTraits = traits.filter((t) => t.type !== 'unique')
-const traitIndex = new Map(sharedTraits.map((t, i) => [t.id, i]))
+// Lookup tables for bestCombos: traits by index (unique ones too: they activate with one unit),
+// and each champion's trait indices.
+const traitIndex = new Map(traits.map((t, i) => [t.id, i]))
 const unitTraits = champions.map((c) => c.traits.filter((id) => traitIndex.has(id)).map((id) => traitIndex.get(id)!))
-const breakpoints = sharedTraits.map((t) => t.breakpoints)
+const breakpoints = traits.map((t) => t.breakpoints)
 const champIndex = new Map(champions.map((c, i) => [c.apiName, i]))
 
 export function ComboFinder() {
@@ -223,22 +224,24 @@ export function ComboFinder() {
   const must = candidates.filter((c) => required.includes(c.apiName))
   const rest = candidates.filter((c) => !required.includes(c.apiName))
   const k = size - must.length
-  const total = k >= 0 ? choose(rest.length, k) : 0
-
-  const results = useMemo(() => {
-    if (k < 0 || total > MAX_COMBOS) return []
+  const { results, complete } = useMemo(() => {
+    if (k < 0) return { results: [], complete: true }
     const ids = (list: Champion[]) => list.map((c) => champIndex.get(c.apiName)!)
-    return bestCombos(unitTraits, breakpoints, ids(must), ids(rest), k, SHOWN).map((team) => {
+    const { teams, complete } = bestCombos(unitTraits, breakpoints, ids(must), ids(rest), k, SHOWN, TIME_LIMIT_MS)
+    const results = teams.map((team) => {
       const units = team.map((i) => champions[i]).sort(byCost)
-      return { team: units, traits: teamTraits(units) }
+      const traits = teamTraits(units)
+      return { team: units, traits, points: traits.reduce((s, t) => s + t.points, 0) }
     })
+    return { results, complete }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [costs.join(), size, required.join()])
 
   return (
     <div className="space-y-4">
       <p className="text-sm text-slate-400">
-        Best groups of champions by active traits (origins and classes). Click champions to require them.
+        Best groups of champions by trait points: each trait is worth its highest active breakpoint (Pentakill 5 = 5 points,
+        Pentakill 4 = 3, one unit wasted). Ties go to the deepest trait. Click champions to require them.
       </p>
       <CostChips value={costs} onChange={(v) => (setCosts(v), setRequired(required.filter((r) => champions.some((c) => c.apiName === r && v.includes(c.cost)))))} />
       <Row label="Size">
@@ -254,25 +257,29 @@ export function ComboFinder() {
         ))}
       </div>
       {k < 0 && <p className="text-amber-300">More required champions than the team size.</p>}
-      {total > MAX_COMBOS && (
+      {!complete && (
         <p className="text-amber-300">
-          {total.toLocaleString()} combinations is too many. Pick fewer costs, a smaller size, or require some champions.
+          {choose(rest.length, k).toLocaleString()} possible groups: the search stopped after {TIME_LIMIT_MS / 1000} s, so these are the
+          best found so far. Pick fewer costs or require some champions for exact results.
         </p>
       )}
       <ol className="space-y-2">
         {results.map((r, i) => (
           <li key={r.team.map((c) => c.apiName).join()} className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-900/80 p-2">
             <span className="w-6 text-right text-sm text-slate-500">{i + 1}</span>
+            <span title="Trait points" className="w-10 text-sm font-semibold text-emerald-300">
+              {r.points} pt
+            </span>
             <div className="flex gap-1">
               {r.team.map((c) => (
                 <Unit key={c.apiName} c={c} />
               ))}
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {r.traits.map(({ trait, count, tier }) => (
+              {r.traits.map(({ trait, count, points }) => (
                 <HoverCard key={trait.id} e={trait}>
                   <span
-                    className={`flex items-center gap-1 rounded-full py-0.5 pl-0.5 pr-2 text-xs ${tier ? 'bg-emerald-900/60 text-emerald-200' : 'bg-slate-800 text-slate-500'}`}
+                    className={`flex items-center gap-1 rounded-full py-0.5 pl-0.5 pr-2 text-xs ${points ? 'bg-emerald-900/60 text-emerald-200' : 'bg-slate-800 text-slate-500'}`}
                   >
                     <Icon e={trait} size="size-5" /> {count} {trait.name}
                   </span>

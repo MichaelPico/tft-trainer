@@ -1,6 +1,7 @@
 import itemsJson from '../data/app/items.json'
 import championsJson from '../data/app/champions.json'
 import traitsJson from '../data/app/traits.json'
+import { traitPoints } from './combos'
 
 export type Stats = Record<string, number>
 export type Kind = 'items' | 'champions' | 'traits'
@@ -54,18 +55,13 @@ export const sharedTraitsOf = (c: Champion) => traitsOf(c).filter((t) => t.type 
 /** "Flex" champions have 3+ shared traits: great for splashing traits while transitioning. */
 export const isFlex = (c: Champion) => sharedTraitsOf(c).length >= 3
 
-/** How many breakpoints `count` units reach (0 = inactive). Placeholder 0 breakpoints are ignored. */
-export const traitTier = (t: Trait, count: number) => t.breakpoints.filter((b) => b > 0 && count >= b).length
-/** Like traitTier, but only counting breakpoints that need 2+ units (a real synergy). */
-export const synergyTier = (t: Trait, count: number) => t.breakpoints.filter((b) => b >= 2 && count >= b).length
-
-/** Shared traits a group of champions has, with their counts and reached tier. */
+/** Traits a group of champions has, with their counts and points (highest reached breakpoint, 0 = inactive). */
 export function teamTraits(team: Champion[]) {
   const counts = new Map<Trait, number>()
-  for (const c of team) for (const t of sharedTraitsOf(c)) counts.set(t, (counts.get(t) ?? 0) + 1)
+  for (const c of team) for (const t of traitsOf(c)) counts.set(t, (counts.get(t) ?? 0) + 1)
   return [...counts]
-    .map(([trait, count]) => ({ trait, count, tier: traitTier(trait, count) }))
-    .sort((a, b) => b.tier - a.tier || b.count - a.count || a.trait.name.localeCompare(b.trait.name))
+    .map(([trait, count]) => ({ trait, count, points: traitPoints(trait.breakpoints, count) }))
+    .sort((a, b) => b.points - a.points || b.count - a.count || a.trait.name.localeCompare(b.trait.name))
 }
 
 export const icon = (e: Entity) => `${import.meta.env.BASE_URL}${e.kind}/${e.apiName}.webp`
