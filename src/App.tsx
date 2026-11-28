@@ -1,70 +1,205 @@
-import { useState } from 'react'
-import { DESCRIPTION_MODES, RECIPE_MODES, cleanText, sameRecipe, sameStats, statsPool } from './data'
-import { ModeSwitch, Recipe, StatList } from './quiz'
-import { PickItemQuiz } from './quizzes/PickItemQuiz'
+import { useState, type ReactNode } from 'react'
+import {
+  CHAMPION_MODES, DESCRIPTION_MODES, RECIPE_MODES, STATS_MODES, TRAIT_MODES,
+  champions, championsWith, cleanText, maskName, sameSet, sameStats, traits, traitsOf,
+  type Champion, type Entity, type Item, type Modes, type Trait,
+} from './data'
+import { resetProgress } from './progress'
+import { ModeSwitch } from './quiz'
+import { Icon, Recipe, StatList, TraitChips } from './ui'
+import { MultiPickQuiz, PickQuiz } from './quizzes/PickQuiz'
 import { RecipeQuiz } from './quizzes/RecipeQuiz'
+import { CostQuiz } from './quizzes/CostQuiz'
 
-const QUIZZES = {
-  description: () => (
-    <ModeSwitch modes={DESCRIPTION_MODES}>
-      {(pool) => (
-        <PickItemQuiz
-          title="Which item has this description?"
-          pool={pool}
-          prompt={(item) => <p className="whitespace-pre-line">{cleanText(item.description)}</p>}
+type QuizDef = { label: string; modes: Modes; render: (pool: Entity[], options: Entity[]) => ReactNode }
+
+const text = (s: string) => <p className="whitespace-pre-line">{s}</p>
+const asItem = (pool: Entity[]) => pool as Item[]
+const asChamp = (pool: Entity[]) => pool as Champion[]
+const asTrait = (pool: Entity[]) => pool as Trait[]
+
+const SECTIONS: Record<string, Record<string, QuizDef>> = {
+  Items: {
+    description: {
+      label: 'Description',
+      modes: DESCRIPTION_MODES,
+      render: (pool, options) => (
+        <PickQuiz title="Which item has this description?" pool={asItem(pool)} options={options} prompt={(i) => text(cleanText(i.description))} />
+      ),
+    },
+    stats: {
+      label: 'Stats',
+      modes: STATS_MODES,
+      render: (pool, options) => (
+        <PickQuiz
+          title="Which item has these stats?"
+          pool={asItem(pool)}
+          options={options}
+          isCorrect={(c, q) => sameStats(c as Item, q)}
+          prompt={(i) => <StatList stats={i.stats} className="text-lg" />}
         />
-      )}
-    </ModeSwitch>
-  ),
-  stats: () => (
-    <PickItemQuiz
-      title="Which item has these stats?"
-      pool={statsPool}
-      isCorrect={sameStats}
-      prompt={(item) => <StatList stats={item.stats} className="text-lg" />}
-    />
-  ),
-  recipe: () => <ModeSwitch modes={RECIPE_MODES}>{(pool) => <RecipeQuiz pool={pool} />}</ModeSwitch>,
-  buildsInto: () => (
-    <ModeSwitch modes={RECIPE_MODES}>
-      {(pool) => (
-        <PickItemQuiz
+      ),
+    },
+    recipe: { label: 'Recipe', modes: RECIPE_MODES, render: (pool) => <RecipeQuiz pool={pool} /> },
+    buildsInto: {
+      label: 'Builds into',
+      modes: RECIPE_MODES,
+      render: (pool, options) => (
+        <PickQuiz
           title="What do these components build?"
-          pool={pool}
-          isCorrect={(choice, answer) => sameRecipe(choice.composition, answer.composition)}
-          prompt={(item) => <Recipe item={item} size="size-14" />}
+          pool={asItem(pool)}
+          options={options}
+          isCorrect={(c, q) => sameSet((c as Item).composition, q.composition)}
+          prompt={(i) => <Recipe item={i} size="size-14" />}
         />
-      )}
-    </ModeSwitch>
-  ),
+      ),
+    },
+  },
+  Champions: {
+    traits: {
+      label: 'Traits',
+      modes: CHAMPION_MODES,
+      render: (pool) => (
+        <MultiPickQuiz
+          title="Select this champion's traits"
+          pool={asChamp(pool)}
+          options={traits}
+          answerOf={traitsOf}
+          prompt={(c) => (
+            <div className="flex items-center gap-4">
+              <Icon e={c} size="size-16" />
+              <div className="text-xl font-semibold">{c.name}</div>
+            </div>
+          )}
+        />
+      ),
+    },
+    fromTraits: {
+      label: 'From traits',
+      modes: CHAMPION_MODES,
+      render: (pool) => (
+        <PickQuiz
+          title="Which champion has these traits?"
+          pool={asChamp(pool)}
+          options={champions}
+          isCorrect={(c, q) => sameSet((c as Champion).traits, q.traits)}
+          prompt={(c) => (
+            <div className="space-y-2">
+              <TraitChips traits={traitsOf(c)} />
+              <div className="text-sm text-slate-400">{c.cost}-cost</div>
+            </div>
+          )}
+        />
+      ),
+    },
+    ability: {
+      label: 'Ability',
+      modes: CHAMPION_MODES,
+      render: (pool) => (
+        <PickQuiz
+          title="Whose ability is this?"
+          pool={asChamp(pool)}
+          options={champions}
+          isCorrect={(c, q) => c.name === q.name}
+          prompt={(c) => text(maskName(cleanText(c.ability), c.name))}
+        />
+      ),
+    },
+    cost: { label: 'Cost', modes: { All: champions }, render: (pool) => <CostQuiz pool={pool} /> },
+  },
+  Traits: {
+    description: {
+      label: 'Description',
+      modes: TRAIT_MODES,
+      render: (pool, options) => (
+        <PickQuiz
+          title="Which trait is this?"
+          pool={asTrait(pool)}
+          options={options}
+          prompt={(t) => (
+            <div className="space-y-2">
+              {text(maskName(cleanText(t.description), t.name))}
+              <ul className="text-sm text-slate-300">
+                {t.effects.map((fx, i) => (
+                  <li key={i}>{maskName(cleanText(fx), t.name)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        />
+      ),
+    },
+    champions: {
+      label: 'Champions',
+      modes: TRAIT_MODES,
+      render: (pool) => (
+        <MultiPickQuiz
+          title="Select every champion with this trait"
+          pool={asTrait(pool)}
+          options={champions}
+          answerOf={championsWith}
+          prompt={(t) => (
+            <div className="flex items-center gap-4">
+              <Icon e={t} size="size-16" />
+              <div>
+                <div className="text-xl font-semibold">{t.name}</div>
+                <div className="text-sm text-slate-400">{t.type}</div>
+              </div>
+            </div>
+          )}
+        />
+      ),
+    },
+  },
 }
 
-const TABS: [keyof typeof QUIZZES, string][] = [
-  ['description', 'Description'],
-  ['stats', 'Stats'],
-  ['recipe', 'Recipe'],
-  ['buildsInto', 'Builds into'],
-]
+const pill = (active: boolean) =>
+  `rounded-full px-4 py-1.5 text-sm ${active ? 'bg-sky-600' : 'bg-slate-800 hover:bg-slate-700'}`
 
 export default function App() {
-  const [tab, setTab] = useState<keyof typeof QUIZZES>('description')
-  const Quiz = QUIZZES[tab]
+  const [section, setSection] = useState('Items')
+  const quizzes = SECTIONS[section]
+  const [tab, setTab] = useState(Object.keys(quizzes)[0])
+  const def = quizzes[tab] ?? Object.values(quizzes)[0]
+  const quizKey = `${section}.${tab}`
 
   return (
-    <main className="mx-auto max-w-2xl space-y-6 px-4 py-8">
-      <h1 className="text-2xl font-bold">TFT Set 19 · Items</h1>
+    <main className="mx-auto max-w-3xl space-y-6 px-4 py-8">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">TFT Set 19 Trainer</h1>
+        <div className="flex gap-1 rounded-lg bg-slate-800 p-1">
+          {Object.keys(SECTIONS).map((s) => (
+            <button
+              key={s}
+              onClick={() => {
+                setSection(s)
+                setTab(Object.keys(SECTIONS[s])[0])
+              }}
+              className={`rounded-md px-3 py-1 text-sm ${s === section ? 'bg-slate-600' : 'text-slate-400 hover:text-slate-100'}`}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      </header>
       <nav className="flex flex-wrap gap-2">
-        {TABS.map(([key, label]) => (
-          <button
-            key={key}
-            onClick={() => setTab(key)}
-            className={`rounded-full px-4 py-1.5 text-sm ${tab === key ? 'bg-sky-600' : 'bg-slate-800 hover:bg-slate-700'}`}
-          >
-            {label}
+        {Object.entries(quizzes).map(([key, q]) => (
+          <button key={key} onClick={() => setTab(key)} className={pill(key === tab)}>
+            {q.label}
           </button>
         ))}
       </nav>
-      <Quiz key={tab} />
+      <ModeSwitch key={quizKey} quizKey={quizKey} modes={def.modes}>
+        {def.render}
+      </ModeSwitch>
+      <footer className="pt-8 text-right">
+        <button
+          onClick={() => confirm('Forget all saved progress (weak items)?') && resetProgress()}
+          className="text-xs text-slate-500 hover:text-slate-300"
+        >
+          Reset saved progress
+        </button>
+      </footer>
     </main>
   )
 }

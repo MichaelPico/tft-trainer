@@ -1,5 +1,7 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
-import { STAT_LABELS, cleanText, icon, itemByApi, type Item, type Modes, type Stats } from './data'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { type Entity, type Modes } from './data'
+import { isWeak, recordAnswer, useProgress } from './progress'
+import { EntityCard, Icon } from './ui'
 
 const shuffle = <T,>(arr: T[]) => {
   const a = [...arr]
@@ -11,41 +13,46 @@ const shuffle = <T,>(arr: T[]) => {
 }
 
 export interface Miss {
-  item: Item
-  chosen: Item | null
+  item: Entity
+  chosen: Entity[]
 }
 
-/** Goes through every item of `pool` once in random order, tracking misses. */
-export function useQuiz(pool: Item[]) {
+/** Which quiz is running, so answers are saved under the right key. */
+const QuizKey = createContext('')
+
+/** Goes through every entry of `pool` once in random order, tracking misses. */
+export function useQuiz<T extends Entity>(pool: T[]) {
+  const quizKey = useContext(QuizKey)
   const [deck, setDeck] = useState(() => shuffle(pool))
   const [index, setIndex] = useState(0)
   const [result, setResult] = useState<boolean | null>(null)
-  const [chosen, setChosen] = useState<Item | null>(null)
+  const [chosen, setChosen] = useState<Entity[]>([])
   const [misses, setMisses] = useState<Miss[]>([])
   const current = deck[index]
 
-  const answer = (choice: Item | null, ok: boolean) => {
+  const answer = (choice: Entity[], ok: boolean) => {
     if (result !== null) return
     setResult(ok)
     setChosen(choice)
     if (!ok) setMisses((m) => [...m, { item: current, chosen: choice }])
+    if (quizKey) recordAnswer(quizKey, current.apiName, ok)
   }
   const next = () => {
     setIndex((i) => i + 1)
     setResult(null)
-    setChosen(null)
+    setChosen([])
   }
-  const restart = (items: Item[] = pool) => {
-    setDeck(shuffle(items))
+  const restart = (entries: Entity[] = pool) => {
+    setDeck(shuffle(entries as T[]))
     setIndex(0)
     setResult(null)
-    setChosen(null)
+    setChosen([])
     setMisses([])
   }
 
   const answered = index + (result === null ? 0 : 1)
   const missed = new Set(misses.map((m) => m.item.apiName))
-  // Items from earlier questions this round that were answered correctly.
+  // Entries from earlier questions this round that were answered correctly.
   const guessed = new Set(deck.slice(0, index).filter((i) => !missed.has(i.apiName)).map((i) => i.apiName))
   return {
     deck, index, current, result, chosen, misses, guessed, answer, next, restart,
@@ -55,91 +62,75 @@ export function useQuiz(pool: Item[]) {
 }
 export type Quiz = ReturnType<typeof useQuiz>
 
-/** Segmented mode toggle; remounts the quiz (fresh round) when the mode changes. */
-export function ModeSwitch({ modes, children }: { modes: Modes; children: (pool: Item[]) => ReactNode }) {
-  const names = Object.keys(modes)
+/**
+ * Mode toggle + a "Weak" mode with the entries you got wrong before.
+ * Children get the round's pool and the answer options of the same kind
+ * (in Weak mode, the options are every mode's entries, so the grid doesn't give it away).
+ */
+export function ModeSwitch(props: { quizKey: string; modes: Modes; children: (pool: Entity[], options: Entity[]) => ReactNode }) {
+  const progress = useProgress()
+  const all = [...new Map(Object.values(props.modes).flat().map((e) => [e.apiName, e])).values()]
+  const weakNow = all.filter((e) => isWeak(progress, props.quizKey, e.apiName))
+
+  const names = Object.keys(props.modes)
   const [mode, setMode] = useState(names[0])
+  // Weak pool is frozen when picked, so it doesn't shrink mid-round.
+  const [weakPool, setWeakPool] = useState<Entity[]>([])
+  const [round, setRound] = useState(0)
+  const choose = (m: string) => {
+    if (m === 'Weak') setWeakPool(weakNow)
+    setMode(m)
+    setRound((r) => r + 1)
+  }
+
+  const pool = mode === 'Weak' ? weakPool : props.modes[mode]
+  const options = mode === 'Weak' ? all : pool
+  const btn = (n: string, count: number, label = n) => (
+    <button
+      key={n}
+      disabled={!count}
+      onClick={() => choose(n)}
+      className={`rounded-md px-3 py-1 disabled:opacity-40 ${mode === n ? 'bg-slate-600' : 'text-slate-400 enabled:hover:text-slate-100'}`}
+    >
+      {label} <span className="text-xs text-slate-400">{count}</span>
+    </button>
+  )
+
   return (
-    <div className="space-y-5">
-      <div className="inline-flex rounded-lg bg-slate-800 p-1 text-sm">
-        {names.map((n) => (
-          <button
-            key={n}
-            onClick={() => setMode(n)}
-            className={`rounded-md px-3 py-1 ${mode === n ? 'bg-slate-600' : 'text-slate-400 hover:text-slate-100'}`}
-          >
-            {n} <span className="text-xs text-slate-400">{modes[n].length}</span>
-          </button>
-        ))}
+    <QuizKey.Provider value={props.quizKey}>
+      <div className="space-y-5">
+        <div className="flex flex-wrap gap-1 rounded-lg bg-slate-800 p-1 text-sm">
+          {names.length > 1 && names.map((n) => btn(n, props.modes[n].length))}
+          {names.length === 1 && btn(names[0], all.length)}
+          {btn('Weak', mode === 'Weak' ? weakPool.length : weakNow.length, '⚠ Weak')}
+        </div>
+        <div key={`${mode}-${round}`}>{children(pool, options)}</div>
       </div>
-      <Fragment key={mode}>{children(modes[mode])}</Fragment>
-    </div>
+    </QuizKey.Provider>
   )
+
+  function children(pool: Entity[], options: Entity[]) {
+    return pool.length ? props.children(pool, options) : <p className="text-slate-400">Nothing here yet.</p>
+  }
 }
 
-export function ItemIcon({ item, size = 'size-10', tooltip }: { item: Item; size?: string; tooltip?: boolean }) {
-  const img = <img src={icon('items', item.apiName)} alt={item.name} title={tooltip ? undefined : item.name} className={`${size} rounded`} />
-  if (!tooltip) return img
-  return (
-    <span className="group relative inline-flex">
-      {img}
-      <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 -translate-x-1/2 whitespace-nowrap rounded bg-black px-2 py-0.5 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100">
-        {item.name}
-      </span>
-    </span>
-  )
-}
-
-export function StatList({ stats, className = '' }: { stats: Stats | null; className?: string }) {
-  const entries = Object.entries(stats ?? {})
-  if (!entries.length) return null
-  return (
-    <ul className={`flex flex-wrap gap-x-4 gap-y-1 ${className}`}>
-      {entries.map(([k, v]) => (
-        <li key={k} title={STAT_LABELS[k] ?? k} className="flex items-center gap-1.5">
-          <img src={`${import.meta.env.BASE_URL}stats/${k}.png`} alt={STAT_LABELS[k] ?? k} className="size-[1.25em]" />
-          <span className="font-semibold">+{v}</span>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-export function Recipe({ item, size = 'size-8' }: { item: Item; size?: string }) {
-  return (
-    <div className="flex items-center gap-2 text-slate-400">
-      {item.composition.map((c, i) => (
-        <Fragment key={i}>
-          {i > 0 && '+'}
-          <ItemIcon item={itemByApi.get(c)!} size={size} tooltip />
-        </Fragment>
-      ))}
-    </div>
-  )
-}
-
-/** Full info about an item: icon, name, description, stats, recipe. */
-export function ItemCard({ item, label }: { item: Item; label?: string }) {
-  return (
-    <div className="space-y-2 rounded-lg bg-slate-900/80 p-3">
-      {label && <div className="text-xs uppercase tracking-wide text-slate-400">{label}</div>}
-      <div className="flex items-center gap-3">
-        <ItemIcon item={item} size="size-12" />
-        <div className="font-semibold">{item.name}</div>
-      </div>
-      {item.description && <p className="whitespace-pre-line text-sm text-slate-300">{cleanText(item.description)}</p>}
-      <StatList stats={item.stats} className="text-sm" />
-      {item.composition.length > 0 && <Recipe item={item} />}
-    </div>
-  )
-}
-
-/** Correct answer card, plus the user's pick next to it when wrong. */
-function Comparison({ item, chosen, wrong }: { item: Item; chosen: Item | null; wrong: boolean }) {
+/** Correct answer card, plus what the user picked when wrong. */
+function Comparison({ item, chosen, wrong }: { item: Entity; chosen: Entity[]; wrong: boolean }) {
+  const sameKind = chosen.length === 1 && chosen[0].kind === item.kind
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <ItemCard item={item} label={wrong ? 'Correct answer' : undefined} />
-      {wrong && chosen && <ItemCard item={chosen} label="Your pick" />}
+      <EntityCard e={item} label={wrong ? 'Correct answer' : undefined} />
+      {wrong && sameKind && <EntityCard e={chosen[0]} label="Your pick" />}
+      {wrong && !sameKind && chosen.length > 0 && (
+        <div className="space-y-2 rounded-lg bg-slate-900/80 p-3">
+          <div className="text-xs uppercase tracking-wide text-slate-400">Your pick</div>
+          <div className="flex flex-wrap gap-2">
+            {chosen.map((c) => (
+              <Icon key={c.apiName} e={c} size="size-9" tooltip />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -183,7 +174,7 @@ export function QuizShell(props: { title: string; quiz: Quiz; prompt: ReactNode;
   )
 }
 
-/** End-of-round screen with the missed items to review. */
+/** End-of-round screen with the misses to review. */
 export function QuizSummary({ quiz }: { quiz: Quiz }) {
   const { misses, deck } = quiz
   return (

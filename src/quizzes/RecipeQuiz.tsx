@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
-import { components, itemByApi, itemForRecipe, sameRecipe, type Item } from '../data'
-import { ItemIcon, QuizShell, QuizSummary, useQuiz } from '../quiz'
+import { components, itemByApi, itemForRecipe, sameSet, type Entity, type Item } from '../data'
+import { QuizShell, QuizSummary, useQuiz } from '../quiz'
+import { Icon } from '../ui'
 
 /** Drag (or click) the two components that build the shown item. */
-export function RecipeQuiz({ pool }: { pool: Item[] }) {
-  const quiz = useQuiz(pool)
-  const { current, result, answer, index, deck } = quiz
+export function RecipeQuiz({ pool }: { pool: Entity[] }) {
+  const quiz = useQuiz(pool as Item[])
+  const { result, answer, index, deck } = quiz
+  const current = quiz.current as Item
   const [slots, setSlots] = useState<(string | null)[]>([null, null])
   // Small drag threshold so a plain click still counts as a click.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
@@ -23,7 +25,8 @@ export function RecipeQuiz({ pool }: { pool: Item[] }) {
     setSlots(next)
     if (next.every(Boolean)) {
       const picked = next as string[]
-      answer(itemForRecipe(picked), sameRecipe(picked, current.composition))
+      const built = itemForRecipe(picked)
+      answer(built ? [built] : [], sameSet(picked, current.composition))
     }
   }
   const placeFirstEmpty = (apiName: string) => {
@@ -39,7 +42,7 @@ export function RecipeQuiz({ pool }: { pool: Item[] }) {
       quiz={quiz}
       prompt={
         <div className="flex items-center gap-4">
-          <ItemIcon item={current} size="size-16" />
+          <Icon e={current} size="size-16" />
           <div className="text-xl font-semibold">{current.name}</div>
         </div>
       }
@@ -77,7 +80,7 @@ function Slot({ index, item, onClear }: { index: number; item?: Item; onClear: (
       onClick={onClear}
       className={`flex size-16 items-center justify-center rounded-lg border-2 border-dashed ${isOver ? 'border-sky-400 bg-sky-950' : 'border-slate-600'}`}
     >
-      {item && <ItemIcon item={item} size="size-14" tooltip />}
+      {item && <Icon e={item} size="size-14" tooltip />}
     </button>
   )
 }
@@ -93,7 +96,7 @@ function Component({ item, onClick }: { item: Item; onClick: () => void }) {
       style={transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined}
       className={`touch-none rounded-lg p-1 hover:bg-slate-800 ${isDragging ? 'z-10 opacity-80' : ''}`}
     >
-      <ItemIcon item={item} size="size-12" tooltip={!isDragging} />
+      <Icon e={item} size="size-12" tooltip={!isDragging} />
     </button>
   )
 }
