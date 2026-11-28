@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { type Entity } from '../data'
 import { QuizShell, QuizSummary, useQuiz } from '../quiz'
-import { EntityGrid } from '../components/EntityGrid'
+import { EntityGrid, type Group } from '../components/EntityGrid'
 
 /** "Here's a clue, pick the one" quiz. Questions come from `pool`, answers from `options`. */
 export function PickQuiz<T extends Entity>(props: {
@@ -46,6 +46,7 @@ export function MultiPickQuiz<T extends Entity>(props: {
   options: Entity[]
   prompt: (q: T) => ReactNode
   answerOf: (q: T) => Entity[]
+  groups?: Group[]
 }) {
   const quiz = useQuiz(props.pool)
   const [selected, setSelected] = useState<Entity[]>([])
@@ -89,6 +90,7 @@ export function MultiPickQuiz<T extends Entity>(props: {
           <EntityGrid
             key={quiz.index}
             options={props.options}
+            groups={props.groups}
             disabled={result !== null}
             onClick={toggle}
             onEnter={check}

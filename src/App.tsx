@@ -10,6 +10,7 @@ import { Icon, Recipe, StatList, TraitChips, UnlockList } from './ui'
 import { MultiPickQuiz, PickQuiz } from './quizzes/PickQuiz'
 import { RecipeQuiz } from './quizzes/RecipeQuiz'
 import { CostQuiz } from './quizzes/CostQuiz'
+import { TRAIT_GROUPS } from './components/EntityGrid'
 import { ChampionBrowser, ComboFinder, TraitBrowser } from './browse/Browse'
 
 type QuizDef = { label: string; modes: Modes; render: (pool: Entity[], options: Entity[]) => ReactNode }
@@ -34,7 +35,14 @@ const SECTIONS: Record<string, Record<string, QuizDef>> = {
       label: 'Traits',
       modes: CHAMPION_MODES,
       render: (pool) => (
-        <MultiPickQuiz title="Select this champion's traits" pool={asChamp(pool)} options={traits} answerOf={traitsOf} prompt={champHeader} />
+        <MultiPickQuiz
+          title="Select this champion's traits"
+          pool={asChamp(pool)}
+          options={traits}
+          groups={TRAIT_GROUPS}
+          answerOf={traitsOf}
+          prompt={champHeader}
+        />
       ),
     },
     fromTraits: {
