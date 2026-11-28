@@ -117,6 +117,22 @@ function Details({ summary, collapsed, children }: { summary: string; collapsed?
   )
 }
 
+export function UnlockList({ unlocks, large }: { unlocks: string[]; large?: boolean }) {
+  return (
+    <div className={`rounded-md bg-violet-950/60 px-2 py-1.5 text-violet-200 ${large ? 'text-base' : 'text-sm'}`}>
+      <span className="mr-1">🔒</span>
+      <span className="text-xs font-semibold uppercase tracking-wide text-violet-300">Unlock</span>
+      <ul className={unlocks.length > 1 ? 'mt-1 list-disc pl-5' : 'inline'}>
+        {unlocks.map((u) => (
+          <li key={u} className={unlocks.length > 1 ? '' : 'ml-2 inline'}>
+            {u}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function ChampionBody({ champ, compact }: { champ: Champion; compact?: boolean }) {
   return (
     <>
@@ -125,6 +141,7 @@ function ChampionBody({ champ, compact }: { champ: Champion; compact?: boolean }
         {isFlex(champ) && <FlexBadge />}
       </div>
       <TraitChips traits={traitsOf(champ)} />
+      {champ.unlocks.length > 0 && <UnlockList unlocks={champ.unlocks} />}
       <Details summary={`Ability: ${champ.abilityName}`} collapsed={compact}>
         {!compact && <div className="text-sm font-semibold">{champ.abilityName}</div>}
         <Text>{cleanText(champ.ability)}</Text>

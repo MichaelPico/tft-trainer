@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import {
-  CHAMPION_MODES, DESCRIPTION_MODES, RECIPE_MODES, STATS_MODES, TRAIT_MODES,
+  CHAMPION_MODES, DESCRIPTION_MODES, RECIPE_MODES, STATS_MODES, TRAIT_MODES, UNLOCK_MODES,
   champions, championsWith, cleanText, maskName, sameSet, sameStats, traits, traitsOf,
   type Champion, type Entity, type Item, type Modes, type Trait,
 } from './data'
 import { resetProgress } from './progress'
 import { ModeSwitch } from './quiz'
-import { Icon, Recipe, StatList, TraitChips } from './ui'
+import { Icon, Recipe, StatList, TraitChips, UnlockList } from './ui'
 import { MultiPickQuiz, PickQuiz } from './quizzes/PickQuiz'
 import { RecipeQuiz } from './quizzes/RecipeQuiz'
 import { CostQuiz } from './quizzes/CostQuiz'
@@ -18,61 +18,23 @@ const text = (s: string) => <p className="whitespace-pre-line">{s}</p>
 const asItem = (pool: Entity[]) => pool as Item[]
 const asChamp = (pool: Entity[]) => pool as Champion[]
 const asTrait = (pool: Entity[]) => pool as Trait[]
+const champHeader = (c: Champion) => (
+  <div className="flex items-center gap-4">
+    <Icon e={c} size="size-16" />
+    <div className="text-xl font-semibold">{c.name}</div>
+  </div>
+)
 
+// Sections and tabs are ordered by how much they matter to a typical player:
+// champions and traits first (what you need to read a board and build comps),
+// items last (most players already know them).
 const SECTIONS: Record<string, Record<string, QuizDef>> = {
-  Items: {
-    description: {
-      label: 'Description',
-      modes: DESCRIPTION_MODES,
-      render: (pool, options) => (
-        <PickQuiz title="Which item has this description?" pool={asItem(pool)} options={options} prompt={(i) => text(cleanText(i.description))} />
-      ),
-    },
-    stats: {
-      label: 'Stats',
-      modes: STATS_MODES,
-      render: (pool, options) => (
-        <PickQuiz
-          title="Which item has these stats?"
-          pool={asItem(pool)}
-          options={options}
-          isCorrect={(c, q) => sameStats(c as Item, q)}
-          prompt={(i) => <StatList stats={i.stats} className="text-lg" />}
-        />
-      ),
-    },
-    recipe: { label: 'Recipe', modes: RECIPE_MODES, render: (pool) => <RecipeQuiz pool={pool} /> },
-    buildsInto: {
-      label: 'Builds into',
-      modes: RECIPE_MODES,
-      render: (pool, options) => (
-        <PickQuiz
-          title="What do these components build?"
-          pool={asItem(pool)}
-          options={options}
-          isCorrect={(c, q) => sameSet((c as Item).composition, q.composition)}
-          prompt={(i) => <Recipe item={i} size="size-14" />}
-        />
-      ),
-    },
-  },
   Champions: {
     traits: {
       label: 'Traits',
       modes: CHAMPION_MODES,
       render: (pool) => (
-        <MultiPickQuiz
-          title="Select this champion's traits"
-          pool={asChamp(pool)}
-          options={traits}
-          answerOf={traitsOf}
-          prompt={(c) => (
-            <div className="flex items-center gap-4">
-              <Icon e={c} size="size-16" />
-              <div className="text-xl font-semibold">{c.name}</div>
-            </div>
-          )}
-        />
+        <MultiPickQuiz title="Select this champion's traits" pool={asChamp(pool)} options={traits} answerOf={traitsOf} prompt={champHeader} />
       ),
     },
     fromTraits: {
@@ -93,6 +55,20 @@ const SECTIONS: Record<string, Record<string, QuizDef>> = {
         />
       ),
     },
+    cost: { label: 'Cost', modes: { All: champions }, render: (pool) => <CostQuiz pool={pool} /> },
+    unlock: {
+      label: 'Unlock',
+      modes: UNLOCK_MODES,
+      render: (pool) => (
+        <PickQuiz
+          title="Which champion does this unlock?"
+          pool={asChamp(pool)}
+          options={UNLOCK_MODES.All}
+          isCorrect={(c, q) => c.name === q.name}
+          prompt={(c) => <UnlockList large unlocks={c.unlocks.map((u) => maskName(u, c.name))} />}
+        />
+      ),
+    },
     ability: {
       label: 'Ability',
       modes: CHAMPION_MODES,
@@ -106,30 +82,8 @@ const SECTIONS: Record<string, Record<string, QuizDef>> = {
         />
       ),
     },
-    cost: { label: 'Cost', modes: { All: champions }, render: (pool) => <CostQuiz pool={pool} /> },
   },
   Traits: {
-    description: {
-      label: 'Description',
-      modes: TRAIT_MODES,
-      render: (pool, options) => (
-        <PickQuiz
-          title="Which trait is this?"
-          pool={asTrait(pool)}
-          options={options}
-          prompt={(t) => (
-            <div className="space-y-2">
-              {text(maskName(cleanText(t.description), t.name))}
-              <ul className="text-sm text-slate-300">
-                {t.effects.map((fx, i) => (
-                  <li key={i}>{maskName(cleanText(fx), t.name)}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-        />
-      ),
-    },
     champions: {
       label: 'Champions',
       modes: TRAIT_MODES,
@@ -151,28 +105,92 @@ const SECTIONS: Record<string, Record<string, QuizDef>> = {
         />
       ),
     },
+    description: {
+      label: 'Description',
+      modes: TRAIT_MODES,
+      render: (pool, options) => (
+        <PickQuiz
+          title="Which trait is this?"
+          pool={asTrait(pool)}
+          options={options}
+          prompt={(t) => (
+            <div className="space-y-2">
+              {text(maskName(cleanText(t.description), t.name))}
+              <ul className="text-sm text-slate-300">
+                {t.effects.map((fx, i) => (
+                  <li key={i}>{maskName(cleanText(fx), t.name)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        />
+      ),
+    },
   },
+  Items: {
+    recipe: { label: 'Recipe', modes: RECIPE_MODES, render: (pool) => <RecipeQuiz pool={pool} /> },
+    buildsInto: {
+      label: 'Builds into',
+      modes: RECIPE_MODES,
+      render: (pool, options) => (
+        <PickQuiz
+          title="What do these components build?"
+          pool={asItem(pool)}
+          options={options}
+          isCorrect={(c, q) => sameSet((c as Item).composition, q.composition)}
+          prompt={(i) => <Recipe item={i} size="size-14" />}
+        />
+      ),
+    },
+    description: {
+      label: 'Description',
+      modes: DESCRIPTION_MODES,
+      render: (pool, options) => (
+        <PickQuiz title="Which item has this description?" pool={asItem(pool)} options={options} prompt={(i) => text(cleanText(i.description))} />
+      ),
+    },
+    stats: {
+      label: 'Stats',
+      modes: STATS_MODES,
+      render: (pool, options) => (
+        <PickQuiz
+          title="Which item has these stats?"
+          pool={asItem(pool)}
+          options={options}
+          isCorrect={(c, q) => sameStats(c as Item, q)}
+          prompt={(i) => <StatList stats={i.stats} className="text-lg" />}
+        />
+      ),
+    },
+  },
+}
+
+// Reference pages (no quiz): read and filter the data. Traits first: reading
+// who is in each trait is the quickest way to learn the champions.
+const BROWSE: Record<string, { label: string; render: () => ReactNode }> = {
+  traits: { label: 'Traits', render: () => <TraitBrowser /> },
+  champions: { label: 'Champions', render: () => <ChampionBrowser /> },
+  combos: { label: 'Combos', render: () => <ComboFinder /> },
+}
+
+const TABS: Record<string, Record<string, { label: string }>> = {
+  Champions: SECTIONS.Champions,
+  Traits: SECTIONS.Traits,
+  Browse: BROWSE,
+  Items: SECTIONS.Items,
 }
 
 const pill = (active: boolean) =>
   `rounded-full px-4 py-1.5 text-sm ${active ? 'bg-sky-600' : 'bg-slate-800 hover:bg-slate-700'}`
 
-// Reference pages (no quiz): read and filter the data.
-const BROWSE: Record<string, { label: string; render: () => ReactNode }> = {
-  champions: { label: 'Champions', render: () => <ChampionBrowser /> },
-  traits: { label: 'Traits', render: () => <TraitBrowser /> },
-  combos: { label: 'Combos', render: () => <ComboFinder /> },
-}
-const TABS: Record<string, Record<string, { label: string }>> = { ...SECTIONS, Browse: BROWSE }
-
 export default function App() {
-  const [section, setSection] = useState('Items')
-  const quizzes = TABS[section]
-  const [tab, setTab] = useState(Object.keys(quizzes)[0])
+  const [section, setSection] = useState('Champions')
+  const tabs = TABS[section]
+  const [tab, setTab] = useState(Object.keys(tabs)[0])
   const quizKey = `${section}.${tab}`
   const page =
     section === 'Browse' ? (
-      <div key={tab}>{(BROWSE[tab] ?? BROWSE.champions).render()}</div>
+      <div key={tab}>{BROWSE[tab].render()}</div>
     ) : (
       <ModeSwitch key={quizKey} quizKey={quizKey} modes={SECTIONS[section][tab].modes}>
         {SECTIONS[section][tab].render}
@@ -199,7 +217,7 @@ export default function App() {
         </div>
       </header>
       <nav className="flex flex-wrap gap-2">
-        {Object.entries(quizzes).map(([key, q]) => (
+        {Object.entries(tabs).map(([key, q]) => (
           <button key={key} onClick={() => setTab(key)} className={pill(key === tab)}>
             {q.label}
           </button>

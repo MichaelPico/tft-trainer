@@ -3,8 +3,9 @@
 Usage (from repo root):
     python scripts/build_app_data.py
 
-Reads data/{items,champions,traits}.json (left untouched) and writes
+Reads data/{items,champions,traits,unlocks}.json (left untouched) and writes
 data/app/{items,champions,traits}.json, which is what the app imports.
+Unlock conditions are joined into each champion as "unlocks" (list of strings).
 Re-run it whenever the source data changes.
 """
 
@@ -22,12 +23,25 @@ FIELDS = {
 }
 
 
+def read(key: str) -> list[dict]:
+    return json.loads((SRC / f"{key}.json").read_text(encoding="utf-8-sig"))[key]
+
+
 def main() -> None:
     OUT.mkdir(exist_ok=True)
+
+    # unlocks.json rows point at a champion by its id: join them as champion.unlocks.
+    unlocks: dict[str, list[str]] = {}
+    for u in read("unlocks"):
+        unlocks.setdefault(u["champion"], []).append(u["description"])
+
     for key, fields in FIELDS.items():
         src = SRC / f"{key}.json"
-        rows = json.loads(src.read_text(encoding="utf-8-sig"))[key]
+        rows = read(key)
         slim = [{f: row.get(f) for f in fields} for row in rows]
+        if key == "champions":
+            for row, s in zip(rows, slim):
+                s["unlocks"] = unlocks.get(row["id"], [])
         dest = OUT / f"{key}.json"
         dest.write_text(
             json.dumps({key: slim}, ensure_ascii=False, separators=(",", ":")),

@@ -67,6 +67,7 @@ export function ChampionBrowser() {
   const [traitIds, setTraitIds] = useState<string[]>([])
   const [role, setRole] = useState('')
   const [flex, setFlex] = useState(false)
+  const [locked, setLocked] = useState(false)
   const roles = [...new Set(champions.map((c) => c.role))].sort()
 
   const list = champions
@@ -76,7 +77,8 @@ export function ChampionBrowser() {
         (!costs.length || costs.includes(c.cost)) &&
         traitIds.every((id) => c.traits.includes(id)) &&
         (!role || c.role === role) &&
-        (!flex || isFlex(c)),
+        (!flex || isFlex(c)) &&
+        (!locked || c.unlocks.length > 0),
     )
     .sort(byCost)
 
@@ -94,6 +96,9 @@ export function ChampionBrowser() {
         <Chip active={flex} onClick={() => setFlex(!flex)} title="Champions with 3 shared traits">
           Flex only
         </Chip>
+        <Chip active={locked} onClick={() => setLocked(!locked)} title="Champions you must unlock first">
+          🔒 Unlockable
+        </Chip>
       </Row>
       <Row label="Traits">
         {traits.map((t) => (
@@ -109,7 +114,7 @@ export function ChampionBrowser() {
       <div className="flex items-center justify-between text-sm text-slate-400">
         <span>{list.length} champions</span>
         <button
-          onClick={() => (setQ(''), setCosts([]), setTraitIds([]), setRole(''), setFlex(false))}
+          onClick={() => (setQ(''), setCosts([]), setTraitIds([]), setRole(''), setFlex(false), setLocked(false))}
           className="hover:text-slate-200"
         >
           Clear filters

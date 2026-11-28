@@ -24,6 +24,7 @@ export interface Champion extends Base {
   abilityName: string
   ability: string
   traits: string[] // trait ids
+  unlocks: string[] // conditions to unlock this champion (empty = always in the shop)
 }
 export interface Trait extends Base {
   kind: 'traits'
@@ -99,6 +100,13 @@ export const CHAMPION_MODES: Modes = {
   All: champions,
   ...Object.fromEntries(COSTS.map((c) => [`${c}-cost`, champions.filter((ch) => ch.cost === c)])),
   Flex: champions.filter(isFlex),
+}
+const unlockables = champions.filter((c) => c.unlocks.length)
+export const UNLOCK_MODES: Modes = {
+  All: unlockables,
+  ...Object.fromEntries(
+    COSTS.map((c) => [`${c}-cost`, unlockables.filter((ch) => ch.cost === c)]).filter(([, list]) => list.length),
+  ),
 }
 export const TRAIT_MODES: Modes = {
   All: traits,
