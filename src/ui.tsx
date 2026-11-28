@@ -1,4 +1,5 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import {
   STAT_LABELS, championsWith, cleanText, icon, isFlex, itemByApi, traitsOf,
   type Champion, type Entity, type Item, type Stats, type Trait,
@@ -13,13 +14,60 @@ export const COST_COLORS: Record<number, string> = {
   7: 'ring-rose-500',
 }
 
-/** Entity icon. `tooltip` shows the name on hover (instead of the slow native title). */
-export function Icon({ e, size = 'size-10', tooltip }: { e: Entity; size?: string; tooltip?: boolean }) {
+const CARD_WIDTH = 320
+
+/** Shows the entity's full card next to `children` on hover. Not for quiz answer grids (it would give answers away). */
+export function HoverCard({ e, children }: { e: Entity; children: ReactNode }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const timer = useRef(0)
+  const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null)
+
+  const show = () => {
+    timer.current = window.setTimeout(() => {
+      const r = ref.current?.getBoundingClientRect()
+      if (!r) return
+      const above = r.top > window.innerHeight / 2 // open towards the side with more room
+      const left = Math.min(Math.max(8, r.left + r.width / 2 - CARD_WIDTH / 2), window.innerWidth - CARD_WIDTH - 8)
+      setPos({ left, top: above ? r.top - 6 : r.bottom + 6, above })
+    }, 120)
+  }
+  const hide = () => {
+    clearTimeout(timer.current)
+    setPos(null)
+  }
+  useEffect(() => {
+    if (!pos) return
+    window.addEventListener('scroll', hide, true)
+    return () => window.removeEventListener('scroll', hide, true)
+  }, [pos])
+
+  return (
+    <span ref={ref} onMouseEnter={show} onMouseLeave={hide} className="inline-flex">
+      {children}
+      {pos &&
+        createPortal(
+          <div
+            style={{ left: pos.left, top: pos.top, width: CARD_WIDTH, transform: pos.above ? 'translateY(-100%)' : undefined }}
+            className="pointer-events-none fixed z-50 rounded-lg text-left shadow-2xl ring-1 ring-slate-700 [&>div]:bg-slate-900"
+          >
+            <EntityCard e={e} />
+          </div>,
+          document.body,
+        )}
+    </span>
+  )
+}
+
+/**
+ * Entity icon. `tooltip`: true = name on hover; 'card' = full info card on hover.
+ */
+export function Icon({ e, size = 'size-10', tooltip }: { e: Entity; size?: string; tooltip?: boolean | 'card' }) {
   const look =
     e.kind === 'champions' ? `ring-2 ${COST_COLORS[e.cost] ?? ''}` : e.kind === 'traits' ? 'bg-slate-800 p-1' : ''
   const img = (
     <img src={icon(e)} alt={e.name} title={tooltip ? undefined : e.name} className={`${size} shrink-0 rounded ${look}`} />
   )
+  if (tooltip === 'card') return <HoverCard e={e}>{img}</HoverCard>
   if (!tooltip) return img
   return (
     <span className="group relative inline-flex">
@@ -56,7 +104,7 @@ export function Recipe({ item, size = 'size-8' }: { item: Item; size?: string })
       {item.composition.map((c, i) => (
         <Fragment key={i}>
           {i > 0 && '+'}
-          <Icon e={itemByApi.get(c)!} size={size} tooltip />
+          <Icon e={itemByApi.get(c)!} size={size} tooltip="card" />
         </Fragment>
       ))}
     </div>
@@ -64,14 +112,17 @@ export function Recipe({ item, size = 'size-8' }: { item: Item; size?: string })
 }
 
 /** Trait icons with names, e.g. for a champion. */
-export function TraitChips({ traits }: { traits: Trait[] }) {
+export function TraitChips({ traits, hover }: { traits: Trait[]; hover?: boolean }) {
   return (
     <div className="flex flex-wrap gap-2">
-      {traits.map((t) => (
-        <span key={t.apiName} className="flex items-center gap-1.5 rounded-full bg-slate-800 py-0.5 pl-0.5 pr-3 text-sm">
-          <Icon e={t} size="size-6" /> {t.name}
-        </span>
-      ))}
+      {traits.map((t) => {
+        const chip = (
+          <span className="flex items-center gap-1.5 rounded-full bg-slate-800 py-0.5 pl-0.5 pr-3 text-sm">
+            <Icon e={t} size="size-6" /> {t.name}
+          </span>
+        )
+        return hover ? <HoverCard key={t.apiName} e={t}>{chip}</HoverCard> : <Fragment key={t.apiName}>{chip}</Fragment>
+      })}
     </div>
   )
 }
@@ -140,7 +191,7 @@ function ChampionBody({ champ, compact }: { champ: Champion; compact?: boolean }
         <Header e={champ} sub={`${champ.cost}-cost · ${champ.role}`} />
         {isFlex(champ) && <FlexBadge />}
       </div>
-      <TraitChips traits={traitsOf(champ)} />
+      <TraitChips traits={traitsOf(champ)} hover />
       {champ.unlocks.length > 0 && <UnlockList unlocks={champ.unlocks} />}
       <Details summary={`Ability: ${champ.abilityName}`} collapsed={compact}>
         {!compact && <div className="text-sm font-semibold">{champ.abilityName}</div>}
@@ -172,7 +223,7 @@ function TraitBody({ trait, compact }: { trait: Trait; compact?: boolean }) {
       </Details>
       <div className="flex flex-wrap gap-2 pt-1">
         {championsWith(trait).map((c) => (
-          <Icon key={c.apiName} e={c} size="size-8" tooltip />
+          <Icon key={c.apiName} e={c} size="size-8" tooltip="card" />
         ))}
       </div>
     </>

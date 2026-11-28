@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { COSTS, champions, championsWith, isFlex, synergyTier, teamTraits, traits, type Champion, type Trait } from '../data'
-import { EntityCard, FlexBadge, Icon, TraitDescription } from '../ui'
+import { EntityCard, FlexBadge, HoverCard, Icon, TraitDescription } from '../ui'
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 const byCost = (a: Champion, b: Champion) => a.cost - b.cost || a.name.localeCompare(b.name)
@@ -48,16 +48,26 @@ function CostChips({ value, onChange }: { value: number[]; onChange: (v: number[
 
 /** Champion icon with its name under it (names visible, for reading/learning). */
 function Unit({ c, onClick, active }: { c: Champion; onClick?: () => void; active?: boolean }) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={!onClick}
-      className={`flex w-16 flex-col items-center gap-1 rounded-lg p-1 text-center ${active ? 'bg-sky-900' : ''} enabled:hover:bg-slate-800`}
-    >
+  const body = (
+    <>
       <Icon e={c} size="size-11" />
       <span className="text-[11px] leading-tight">{c.name}</span>
       {isFlex(c) && <FlexBadge />}
-    </button>
+    </>
+  )
+  const cls = `flex w-16 flex-col items-center gap-1 rounded-lg p-1 text-center ${active ? 'bg-sky-900' : ''}`
+  // Hover card wraps the whole tile; a plain div when not clickable
+  // (browsers don't fire hover events on disabled buttons).
+  return (
+    <HoverCard e={c}>
+      {onClick ? (
+        <button onClick={onClick} className={`${cls} hover:bg-slate-800`}>
+          {body}
+        </button>
+      ) : (
+        <div className={cls}>{body}</div>
+      )}
+    </HoverCard>
   )
 }
 
@@ -107,7 +117,7 @@ export function ChampionBrowser() {
             onClick={() => setTraitIds(toggle(traitIds, t.id))}
             className={`rounded-lg p-0.5 ${traitIds.includes(t.id) ? 'bg-sky-600' : 'hover:bg-slate-700'}`}
           >
-            <Icon e={t} size="size-7" tooltip />
+            <Icon e={t} size="size-7" tooltip="card" />
           </button>
         ))}
       </Row>
@@ -272,13 +282,13 @@ export function ComboFinder() {
             </div>
             <div className="flex flex-wrap gap-1.5">
               {r.traits.map(({ trait, count, tier }) => (
-                <span
-                  key={trait.id}
-                  title={`${trait.name}: ${trait.breakpoints.join(' / ')}`}
-                  className={`flex items-center gap-1 rounded-full py-0.5 pl-0.5 pr-2 text-xs ${tier ? 'bg-emerald-900/60 text-emerald-200' : 'bg-slate-800 text-slate-500'}`}
-                >
-                  <Icon e={trait} size="size-5" /> {count} {trait.name}
-                </span>
+                <HoverCard key={trait.id} e={trait}>
+                  <span
+                    className={`flex items-center gap-1 rounded-full py-0.5 pl-0.5 pr-2 text-xs ${tier ? 'bg-emerald-900/60 text-emerald-200' : 'bg-slate-800 text-slate-500'}`}
+                  >
+                    <Icon e={trait} size="size-5" /> {count} {trait.name}
+                  </span>
+                </HoverCard>
               ))}
             </div>
           </li>
